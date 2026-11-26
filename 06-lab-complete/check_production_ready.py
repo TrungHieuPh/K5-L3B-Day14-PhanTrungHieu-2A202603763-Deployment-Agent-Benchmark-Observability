@@ -749,11 +749,13 @@ def runtime_checks(base: str, args):
     if not exited:
         detail = (f"process không thoát sau {SHUTDOWN_TIMEOUT}s — handler SIGTERM tự viết có chặn "
                   "mất handler của uvicorn không?")
+    elif agent.proc.returncode != 0:
+        detail = f"process thoát với exit code {agent.proc.returncode} (yêu cầu exit code 0)"
     elif in_flight != 200:
         detail = f"request đang chạy bị cắt ngang (nhận {in_flight})"
     else:
-        detail = f"exit code {agent.proc.returncode}"
-    record(*RT_GRACEFUL, exited and in_flight == 200, detail)
+        detail = "request đang chạy trả 200, process thoát với exit code 0"
+    record(*RT_GRACEFUL, exited and agent.proc.returncode == 0 and in_flight == 200, detail)
     agent.kill()
 
 

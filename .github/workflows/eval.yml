@@ -1,0 +1,35 @@
+# Exercise 7.3 — Quality gate: chặn merge PR nếu agent trả lời kém đi.
+# run_eval.py trả exit code 1 khi accuracy < --min-accuracy (hoặc có regression so với --baseline)
+# → bước fail → job fail → PR không merge được (khi bật branch protection "Require status checks").
+name: quality-gate
+on: [pull_request]
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: 06-lab-complete/benchmark-observability/develop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Start agent v2
+        # MOCK_ERROR_RATE=0: tắt lỗi ngẫu nhiên để gate chỉ đo chất lượng câu trả lời, không bị nhiễu (flaky)
+        run: |
+          AGENT_VERSION=v2 MOCK_ERROR_RATE=0 nohup python app.py > agent.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:8000/health && exit 0; sleep 1; done
+          echo "agent không lên"; cat agent.log; exit 1
+      - name: Run eval (quality gate)
+        # Đã đạt 23/23 sau khi sửa KB → khoá ở 100% để mọi câu bị sai đi đều chặn merge
+        run: python eval/run_eval.py --url http://localhost:8000 --min-accuracy 1.0 --out reports/eval_ci.json
+      - name: Upload eval report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-report
+          path: 06-lab-complete/benchmark-observability/develop/reports/eval_ci.json
+          if-no-files-found: ignore
